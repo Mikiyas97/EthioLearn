@@ -12,7 +12,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { getBookById, mockFlashcards } from "@/lib/data";
+import { resolvePdfUrl } from "@/lib/utils";
 import { ChatMessage, Chapter, Quiz, Flashcard } from "@/types";
+
 
 const tools = [
   { id: "chat", label: "AI Tutor", labelAm: "AI አስተማሪ", icon: MessageSquare },
@@ -185,42 +187,96 @@ export default function BookPage() {
 
 /* ============ PDF VIEWER COMPONENT ============ */
 function PDFViewer({ book, currentPage, setCurrentPage, selectedChapter }: any) {
+  const [viewMode, setViewMode] = useState<"pdf" | "text">("pdf");
+  const fullPdfUrl = resolvePdfUrl(book.pdfUrl);
+
   const pageContent = selectedChapter
-    ? `Chapter ${selectedChapter.number}: ${selectedChapter.title}\n\nThis is a simulated PDF view for demonstration. In production, this would render the actual PDF page ${currentPage} using react-pdf or PDF.js.\n\nThe sidebar AI is fully functional and ready to help you understand this content.\n\nKey topics in this chapter:\n• Core concepts and definitions\n• Practice problems with solutions\n• Real-world applications\n• Summary points for exam preparation`
-    : `Page ${currentPage} of ${book.title}\n\nSelect a chapter from the sidebar to jump to specific content, or use the navigation below to browse through the book.\n\nThe AI Tutor is ready to answer any questions about this textbook.`;
+    ? `Chapter ${selectedChapter.number}: ${selectedChapter.title}\n\nReading ${book.title} (Page ${currentPage}).\n\nThe sidebar AI is fully functional and ready to answer any questions or explain topics from this chapter.`
+    : `Page ${currentPage} of ${book.title}\n\nSelect a chapter from the sidebar to jump to specific content, or navigate using the controls below.`;
 
   return (
-    <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
-      <div className="bg-slate-50 border-b border-slate-200 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-slate-400" />
-          <span className="text-sm text-slate-600">{book.title}</span>
+    <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden flex flex-col h-full">
+      <div className="bg-slate-50 border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <BookOpen className="w-5 h-5 text-ethiopia-green" />
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-slate-800">{book.title}</span>
+              {selectedChapter && (
+                <span className="text-xs px-2 py-0.5 rounded bg-ethiopia-green/10 text-ethiopia-green font-semibold">
+                  Ch {selectedChapter.number}: {selectedChapter.title}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 font-mono">{book.pdfUrl.replace('/books/', '')}</p>
+          </div>
         </div>
-        <span className="text-sm text-slate-400">Page {currentPage}</span>
+
+        <div className="flex items-center gap-3">
+          <a
+            href={fullPdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-sm transition-all"
+            title="Open raw PDF in new browser tab"
+          >
+            <span>Open PDF</span>
+          </a>
+
+          <div className="flex bg-slate-200 p-0.5 rounded-lg text-xs font-medium">
+            <button
+              onClick={() => setViewMode("pdf")}
+              className={`px-3 py-1 rounded-md transition-all ${
+                viewMode === "pdf" ? "bg-white text-slate-900 shadow-sm font-bold" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              PDF View
+            </button>
+            <button
+              onClick={() => setViewMode("text")}
+              className={`px-3 py-1 rounded-md transition-all ${
+                viewMode === "text" ? "bg-white text-slate-900 shadow-sm font-bold" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Text Outline
+            </button>
+          </div>
+
+          <span className="text-sm font-medium text-slate-500 bg-slate-100 px-3 py-1 rounded-md border border-slate-200">
+            Page {currentPage} / {book.totalPages}
+          </span>
+        </div>
       </div>
-      <div className="p-8 min-h-[600px]">
-        {selectedChapter && (
-          <div className="mb-6 pb-4 border-b border-slate-100">
-            <h2 className="text-2xl font-bold text-slate-900">Chapter {selectedChapter.number}: {selectedChapter.title}</h2>
-            <p className="text-ethiopia-red font-amharic mt-1">{selectedChapter.titleAm}</p>
+
+      <div className="flex-1 min-h-[650px] relative bg-slate-900/5">
+        {viewMode === "pdf" ? (
+          <iframe
+            src={`${fullPdfUrl}#page=${currentPage}&toolbar=1&navpanes=1`}
+            className="w-full h-full min-h-[680px] border-0"
+            title={book.title}
+          />
+        ) : (
+          <div className="p-8 min-h-[600px] bg-white">
+            {selectedChapter && (
+              <div className="mb-6 pb-4 border-b border-slate-100">
+                <h2 className="text-2xl font-bold text-slate-900">
+                  Chapter {selectedChapter.number}: {selectedChapter.title}
+                </h2>
+                <p className="text-ethiopia-red font-amharic mt-1">{selectedChapter.titleAm}</p>
+              </div>
+            )}
+            <div className="prose prose-slate max-w-none">
+              <div className="whitespace-pre-wrap text-slate-700 leading-relaxed">{pageContent}</div>
+              <div className="mt-8 space-y-4">
+                <div className="h-4 bg-slate-100 rounded w-full" />
+                <div className="h-4 bg-slate-100 rounded w-[95%]" />
+                <div className="h-4 bg-slate-100 rounded w-[90%]" />
+                <div className="h-4 bg-slate-100 rounded w-full" />
+                <div className="h-4 bg-slate-100 rounded w-[85%]" />
+              </div>
+            </div>
           </div>
         )}
-        <div className="prose prose-slate max-w-none">
-          <div className="whitespace-pre-wrap text-slate-700 leading-relaxed">{pageContent}</div>
-          <div className="mt-8 space-y-4">
-            <div className="h-4 bg-slate-100 rounded w-full" />
-            <div className="h-4 bg-slate-100 rounded w-[95%]" />
-            <div className="h-4 bg-slate-100 rounded w-[90%]" />
-            <div className="h-4 bg-slate-100 rounded w-full" />
-            <div className="h-4 bg-slate-100 rounded w-[85%]" />
-            <div className="h-32 bg-slate-50 rounded-lg border-2 border-dashed border-slate-200 flex items-center justify-center mt-6">
-              <span className="text-slate-400 text-sm">Figure / Diagram Placeholder</span>
-            </div>
-            <div className="h-4 bg-slate-100 rounded w-full mt-6" />
-            <div className="h-4 bg-slate-100 rounded w-[92%]" />
-            <div className="h-4 bg-slate-100 rounded w-[88%]" />
-          </div>
-        </div>
       </div>
     </div>
   );

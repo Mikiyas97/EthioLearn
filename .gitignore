@@ -35,3 +35,7 @@ next-env.d.ts
 *.pem
 .vscode/
 .idea/
+
+# Large PDF books assets
+/public/books/*.pdf
+
