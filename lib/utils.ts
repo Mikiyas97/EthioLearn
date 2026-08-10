@@ -6,11 +6,6 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function getGradeLabel(grade: number): string {
-  if (grade <= 8) return `Grade ${grade}`;
-  if (grade === 9) return "Grade 9 (Freshman)";
-  if (grade === 10) return "Grade 10 (Sophomore)";
-  if (grade === 11) return "Grade 11 (Junior)";
-  if (grade === 12) return "Grade 12 (Senior)";
   return `Grade ${grade}`;
 }
 

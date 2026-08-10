@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Filter, BookOpen, GraduationCap, ChevronRight, Clock, BarChart3, Eye, X, ExternalLink, Sparkles, FileText } from "lucide-react";
+import { Search, Filter, BookOpen, GraduationCap, ChevronRight, Clock, BarChart3, Eye, X, ExternalLink, Sparkles, FileText, ChevronDown, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { mockBooks, getAllGrades, getAllSubjects } from "@/lib/data";
 import { Book } from "@/types";
@@ -18,6 +18,14 @@ export default function ExplorePage() {
   const [selectedSubject, setSelectedSubject] = useState<string | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [previewBook, setPreviewBook] = useState<Book | null>(null);
+
+  const hasActiveFilters = selectedGrade !== "all" || selectedSubject !== "all" || searchQuery !== "";
+
+  const resetFilters = () => {
+    setSelectedGrade("all");
+    setSelectedSubject("all");
+    setSearchQuery("");
+  };
 
   const filteredBooks = useMemo(() => {
     return mockBooks.filter((book) => {
@@ -52,35 +60,135 @@ export default function ExplorePage() {
         </div>
       </div>
 
-      <div className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-              <input type="text" placeholder="Search books, subjects..." value={searchQuery}
+      <div className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+            
+            {/* Search Input Box */}
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search by title, subject, or keyword..."
+                value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-ethiopia-green focus:ring-2 focus:ring-ethiopia-green/20 outline-none transition-all" />
+                className="w-full pl-10 pr-9 py-2.5 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-slate-800 placeholder-slate-400 text-sm rounded-xl border border-slate-200 focus:border-ethiopia-green focus:ring-2 focus:ring-ethiopia-green/20 outline-none transition-all"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/60 transition-colors"
+                  title="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-              <button onClick={() => setSelectedGrade("all")}
-                className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${selectedGrade === "all" ? "bg-ethiopia-green text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All Grades</button>
-              {grades.map((grade) => (
-                <button key={grade} onClick={() => setSelectedGrade(grade)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${selectedGrade === grade ? "bg-ethiopia-green text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>Grade {grade}</button>
-              ))}
-            </div>
+            {/* Simpler Select Option Filters */}
+            <div className="flex items-center gap-2.5">
+              
+              {/* Grade Dropdown Select */}
+              <div className="relative min-w-[140px] flex-1 md:flex-initial">
+                <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                  <GraduationCap className="w-4 h-4 text-ethiopia-green" />
+                </div>
+                <select
+                  value={selectedGrade}
+                  onChange={(e) => setSelectedGrade(e.target.value === "all" ? "all" : Number(e.target.value))}
+                  className={`w-full appearance-none pl-9 pr-8 py-2.5 rounded-xl border text-sm font-medium transition-all outline-none cursor-pointer ${
+                    selectedGrade !== "all"
+                      ? "border-ethiopia-green bg-ethiopia-green/10 text-ethiopia-green font-semibold ring-2 ring-ethiopia-green/20"
+                      : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 focus:border-ethiopia-green focus:bg-white"
+                  }`}
+                >
+                  <option value="all">All Grades</option>
+                  {grades.map((grade) => (
+                    <option key={grade} value={grade}>
+                      Grade {grade}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <button onClick={() => setSelectedSubject("all")}
-                className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${selectedSubject === "all" ? "bg-ethiopia-blue text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>All Subjects</button>
-              {subjects.map((subject) => (
-                <button key={subject} onClick={() => setSelectedSubject(subject)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all ${selectedSubject === subject ? "bg-ethiopia-blue text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{subject}</button>
-              ))}
+              {/* Subject Dropdown Select */}
+              <div className="relative min-w-[150px] flex-1 md:flex-initial">
+                <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                  <BookOpen className="w-4 h-4 text-ethiopia-blue" />
+                </div>
+                <select
+                  value={selectedSubject}
+                  onChange={(e) => setSelectedSubject(e.target.value)}
+                  className={`w-full appearance-none pl-9 pr-8 py-2.5 rounded-xl border text-sm font-medium transition-all outline-none cursor-pointer ${
+                    selectedSubject !== "all"
+                      ? "border-ethiopia-blue bg-ethiopia-blue/10 text-ethiopia-blue font-semibold ring-2 ring-ethiopia-blue/20"
+                      : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 focus:border-ethiopia-blue focus:bg-white"
+                  }`}
+                >
+                  <option value="all">All Subjects</option>
+                  {subjects.map((subject) => (
+                    <option key={subject} value={subject}>
+                      {subject}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+              </div>
+
+              {/* Reset / Clear Button */}
+              {hasActiveFilters && (
+                <button
+                  onClick={resetFilters}
+                  className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 text-sm font-medium transition-all shrink-0"
+                  title="Reset all filters"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Reset</span>
+                </button>
+              )}
+
             </div>
           </div>
+
+          {/* Active Filter Badges & Results Bar */}
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center gap-2 pt-2.5 mt-2 border-t border-slate-100 text-xs">
+              <span className="text-slate-400 font-medium mr-1">Active filters:</span>
+              
+              {selectedGrade !== "all" && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ethiopia-green/10 text-ethiopia-green font-semibold border border-ethiopia-green/20">
+                  Grade {selectedGrade}
+                  <button onClick={() => setSelectedGrade("all")} className="hover:opacity-75">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+
+              {selectedSubject !== "all" && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-ethiopia-blue/10 text-ethiopia-blue font-semibold border border-ethiopia-blue/20">
+                  {selectedSubject}
+                  <button onClick={() => setSelectedSubject("all")} className="hover:opacity-75">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+
+              {searchQuery && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-medium border border-slate-200">
+                  &ldquo;{searchQuery}&rdquo;
+                  <button onClick={() => setSearchQuery("")} className="hover:opacity-75">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+
+              <span className="ml-auto text-slate-400 font-medium">
+                {filteredBooks.length} {filteredBooks.length === 1 ? "book" : "books"} found
+              </span>
+            </div>
+          )}
+
         </div>
       </div>
 
@@ -89,8 +197,16 @@ export default function ExplorePage() {
           {Object.keys(booksByGrade).length === 0 ? (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-20">
               <BookOpen className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-              <p className="text-xl text-slate-500">No books found</p>
-              <p className="text-slate-400">Try adjusting your filters</p>
+              <p className="text-xl font-semibold text-slate-700 mb-1">No books found</p>
+              <p className="text-slate-400 text-sm mb-6">Try adjusting or clearing your search filters</p>
+              {hasActiveFilters && (
+                <button
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-ethiopia-green hover:bg-ethiopia-green/90 text-white font-medium text-sm transition-all shadow-md"
+                >
+                  <RotateCcw className="w-4 h-4" /> Clear All Filters
+                </button>
+              )}
             </motion.div>
           ) : (
             Object.entries(booksByGrade).sort(([a], [b]) => Number(a) - Number(b)).map(([grade, books]) => (
@@ -198,9 +314,9 @@ function BookCard({ book, index, onPreview }: { book: Book; index: number; onPre
       <div className="group bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl hover:border-ethiopia-green/30 transition-all duration-300 flex flex-col h-full">
         <div className="relative h-56 overflow-hidden bg-slate-100 shrink-0">
           <BookCoverPreview book={book} className="h-full w-full" showOverlayBadges={false} />
-          
+
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
-          
+
           <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between z-10">
             <span className="inline-block px-2.5 py-1 rounded-md bg-ethiopia-green/95 text-white text-xs font-semibold shadow-sm">{book.subject}</span>
             <button
@@ -222,7 +338,7 @@ function BookCard({ book, index, onPreview }: { book: Book; index: number; onPre
           <h3 className="font-bold text-slate-900 mb-1 group-hover:text-ethiopia-green transition-colors">{book.title}</h3>
           <p className="text-sm text-ethiopia-red font-amharic mb-3">{book.titleAm}</p>
           <p className="text-sm text-slate-500 line-clamp-2 mb-4 flex-1">{book.description}</p>
-          
+
           <div className="flex items-center justify-between pt-3 border-t border-slate-100 mt-auto">
             <div className="flex items-center gap-1">
               <BarChart3 className="w-4 h-4 text-slate-400" />
