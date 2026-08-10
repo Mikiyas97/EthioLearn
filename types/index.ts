@@ -63,3 +63,22 @@ export interface StudyProgress {
   lastStudied: Date;
   streak: number;
 }
+
+export interface HighlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+export interface PdfHighlight {
+  id: string;
+  bookId: string;
+  pageNumber: number;
+  text: string;
+  color: string;
+  colorName: "yellow" | "green" | "blue" | "pink";
+  rects: HighlightRect[];
+  createdAt: string;
+}
+

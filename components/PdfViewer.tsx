@@ -6,15 +6,24 @@ import {
   MousePointer, Hand, Highlighter, FileText, Bookmark,
   Download, Printer, MoreVertical, Grid, ChevronLeft, ChevronRight,
   Maximize2, Minimize2, Plus, Minus, X, PanelLeft, LayoutGrid, BookOpen,
-  ZoomIn, ZoomOut, RotateCcw, Sliders
+  ZoomIn, ZoomOut, RotateCcw, Sliders, Copy, Brain, Trash2, Check, Sparkles
 } from "lucide-react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
-import { Book } from "@/types";
+import { Book, PdfHighlight, HighlightRect } from "@/types";
 
 if (typeof window !== "undefined") {
   pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 }
+
+const HIGHLIGHT_COLORS = {
+  yellow: { name: "Yellow", hex: "#fde047", bg: "rgba(253, 224, 71, 0.5)", border: "#eab308", dot: "bg-yellow-400" },
+  green: { name: "Green", hex: "#86efac", bg: "rgba(134, 239, 172, 0.5)", border: "#22c55e", dot: "bg-green-400" },
+  blue: { name: "Blue", hex: "#93c5fd", bg: "rgba(147, 197, 253, 0.5)", border: "#3b82f6", dot: "bg-blue-400" },
+  pink: { name: "Pink", hex: "#f472b6", bg: "rgba(244, 114, 182, 0.5)", border: "#ec4899", dot: "bg-pink-400" },
+} as const;
+
+type ColorKey = keyof typeof HIGHLIGHT_COLORS;
 
 interface PdfViewerProps {
   fullPdfUrl: string;
@@ -23,6 +32,15 @@ interface PdfViewerProps {
   setCurrentPage: (pg: number) => void;
   numPages: number | null;
   setNumPages: (num: number | null) => void;
+  onAskAiTutor?: (selectedText: string) => void;
+}
+
+interface SelectionPopover {
+  x: number;
+  y: number;
+  text: string;
+  pageNumber: number;
+  rects: HighlightRect[];
 }
 
 export default function PdfViewer({
@@ -32,20 +50,53 @@ export default function PdfViewer({
   setCurrentPage,
   numPages,
   setNumPages,
+  onAskAiTutor,
 }: PdfViewerProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeSidebarTab, setActiveSidebarTab] = useState<"thumbnails" | "chapters" | "bookmarks">("thumbnails");
+  const [activeSidebarTab, setActiveSidebarTab] = useState<"thumbnails" | "chapters" | "bookmarks" | "highlights">("thumbnails");
   const [thumbnailSize, setThumbnailSize] = useState(120);
   const [bookmarkedPages, setBookmarkedPages] = useState<number[]>([]);
 
   const [zoomLevel, setZoomLevel] = useState(100);
   const [activePdfTool, setActivePdfTool] = useState<"select" | "hand" | "highlight" | "note" | "bookmark">("select");
+  const [activeColor, setActiveColor] = useState<ColorKey>("yellow");
+  const [highlights, setHighlights] = useState<PdfHighlight[]>([]);
+  const [selectionPopover, setSelectionPopover] = useState<SelectionPopover | null>(null);
+  const [selectedHighlight, setSelectedHighlight] = useState<PdfHighlight | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const mainContainerRef = useRef<HTMLDivElement>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isManualScrollingRef = useRef(false);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Load saved highlights from LocalStorage
+  useEffect(() => {
+    if (typeof window !== "undefined" && book?.id) {
+      const saved = localStorage.getItem(`ethio_highlights_${book.id}`);
+      if (saved) {
+        try {
+          setHighlights(JSON.parse(saved));
+        } catch (e) {
+          console.error("Failed loading highlights from storage", e);
+        }
+      }
+    }
+  }, [book?.id]);
+
+  // Save highlights to LocalStorage
+  const updateHighlights = (newHighlights: PdfHighlight[]) => {
+    setHighlights(newHighlights);
+    if (typeof window !== "undefined" && book?.id) {
+      localStorage.setItem(`ethio_highlights_${book.id}`, JSON.stringify(newHighlights));
+    }
+  };
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
 
   const scrollToPage = (pgNum: number) => {
     const pageNum = Math.max(1, Math.min(numPages || book?.totalPages || 1, pgNum));
@@ -57,6 +108,7 @@ export default function PdfViewer({
     });
   };
 
+  // Wheel Zoom Listener
   useEffect(() => {
     const container = mainContainerRef.current;
     if (!container) return;
@@ -75,6 +127,7 @@ export default function PdfViewer({
     };
   }, []);
 
+  // Virtuoso Scroll Sync
   useEffect(() => {
     if (currentPage && virtuosoRef.current && !isManualScrollingRef.current) {
       virtuosoRef.current.scrollToIndex({
@@ -85,7 +138,7 @@ export default function PdfViewer({
     }
   }, [currentPage]);
 
-  // Auto-scroll left thumbnail sidebar so the active page thumbnail aligns at the top
+  // Auto-scroll thumbnail sidebar
   useEffect(() => {
     if (!sidebarOpen || activeSidebarTab !== "thumbnails" || !currentPage) return;
     const thumbnailEl = document.getElementById(`pdf-thumbnail-${currentPage}`);
@@ -94,10 +147,144 @@ export default function PdfViewer({
     }
   }, [currentPage, sidebarOpen, activeSidebarTab]);
 
+  // Text Selection Event Handler
+  const handleMouseUp = () => {
+    setTimeout(() => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.toString().trim()) {
+        return;
+      }
+
+      const text = selection.toString().trim();
+      if (!text) return;
+
+      const range = selection.getRangeAt(0);
+      const anchorNode = selection.anchorNode;
+      if (!anchorNode) return;
+
+      const pageWrapper = (
+        anchorNode.nodeType === Node.ELEMENT_NODE
+          ? (anchorNode as Element)
+          : anchorNode.parentElement
+      )?.closest(".pdf-page-wrapper");
+
+      if (!pageWrapper) return;
+
+      const pageNumAttr = pageWrapper.getAttribute("data-page-number");
+      if (!pageNumAttr) return;
+
+      const pageNum = parseInt(pageNumAttr, 10);
+      const pageCanvasContainer = pageWrapper.querySelector(".pdf-page-container");
+      const targetRect = pageCanvasContainer
+        ? pageCanvasContainer.getBoundingClientRect()
+        : pageWrapper.getBoundingClientRect();
+
+      const clientRects = Array.from(range.getClientRects());
+      if (clientRects.length === 0 || targetRect.width === 0 || targetRect.height === 0) return;
+
+      const rects: HighlightRect[] = clientRects
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({
+          top: Math.max(0, Math.min(100, ((r.top - targetRect.top) / targetRect.height) * 100)),
+          left: Math.max(0, Math.min(100, ((r.left - targetRect.left) / targetRect.width) * 100)),
+          width: Math.max(0, Math.min(100, (r.width / targetRect.width) * 100)),
+          height: Math.max(0, Math.min(100, (r.height / targetRect.height) * 100)),
+        }));
+
+      if (rects.length === 0) return;
+
+      const containerRect = mainContainerRef.current?.getBoundingClientRect();
+      const rangeRect = range.getBoundingClientRect();
+
+      const popoverX = containerRect
+        ? rangeRect.left + rangeRect.width / 2 - containerRect.left
+        : rangeRect.left + rangeRect.width / 2;
+      const popoverY = containerRect
+        ? rangeRect.top - containerRect.top - 45
+        : rangeRect.top - 45;
+
+      const popoverData: SelectionPopover = {
+        x: Math.max(120, popoverX),
+        y: Math.max(20, popoverY),
+        text,
+        pageNumber: pageNum,
+        rects,
+      };
+
+      setSelectionPopover(popoverData);
+
+      if (activePdfTool === "highlight") {
+        addHighlight(popoverData, activeColor);
+      }
+    }, 10);
+  };
+
+  const addHighlight = (data: SelectionPopover, colorKey: ColorKey) => {
+    const newHighlight: PdfHighlight = {
+      id: `hl_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      bookId: book.id,
+      pageNumber: data.pageNumber,
+      text: data.text,
+      color: HIGHLIGHT_COLORS[colorKey].hex,
+      colorName: colorKey,
+      rects: data.rects,
+      createdAt: new Date().toISOString(),
+    };
+
+    const updated = [...highlights, newHighlight];
+    updateHighlights(updated);
+    setSelectionPopover(null);
+    window.getSelection()?.removeAllRanges();
+    showToast(`Highlighted text on page ${data.pageNumber}`);
+  };
+
+  const deleteHighlight = (id: string) => {
+    const updated = highlights.filter((h) => h.id !== id);
+    updateHighlights(updated);
+    if (selectedHighlight?.id === id) setSelectedHighlight(null);
+    showToast("Highlight deleted");
+  };
+
+  const changeHighlightColor = (id: string, colorKey: ColorKey) => {
+    const updated = highlights.map((h) =>
+      h.id === id ? { ...h, color: HIGHLIGHT_COLORS[colorKey].hex, colorName: colorKey } : h
+    );
+    updateHighlights(updated);
+    if (selectedHighlight?.id === id) {
+      setSelectedHighlight({
+        ...selectedHighlight,
+        color: HIGHLIGHT_COLORS[colorKey].hex,
+        colorName: colorKey,
+      });
+    }
+  };
+
+  const copySelectedText = (text: string) => {
+    navigator.clipboard.writeText(text);
+    showToast("Text copied to clipboard");
+    setSelectionPopover(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
+    <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0 relative">
+      {/* TOAST NOTIFICATION */}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-xl flex items-center gap-2 border border-slate-700"
+          >
+            <Check className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{toastMessage}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* 1. SUB-HEADER / TOOLBAR (PDF Controls Bar) */}
-      <div className="bg-white border-b border-slate-200 px-6 py-2 flex items-center justify-between shrink-0 z-20 overflow-x-auto scrollbar-none">
+      <div className="bg-white border-b border-slate-200 px-6 py-2 flex items-center justify-between shrink-0 z-20 overflow-x-auto scrollbar-none select-none">
         {/* Left Filename Badge */}
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded bg-red-500 text-white flex items-center justify-center font-bold text-[10px] shadow-sm">
@@ -163,10 +350,12 @@ export default function PdfViewer({
                   ? "bg-indigo-600 text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
               }`}
+              title="Select Text Tool"
             >
               <MousePointer className="w-3.5 h-3.5" />
               <span>Select</span>
             </button>
+
             <button
               onClick={() => setActivePdfTool("highlight")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
@@ -174,10 +363,28 @@ export default function PdfViewer({
                   ? "bg-indigo-600 text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
               }`}
+              title="Highlighter Tool (Auto-highlights selection)"
             >
               <Highlighter className="w-3.5 h-3.5" />
               <span>Highlight</span>
             </button>
+
+            {/* Active Color Selector Dropdown/Palette */}
+            <div className="flex items-center gap-1 px-1 border-l border-slate-300/70 ml-1 pl-2">
+              {(Object.keys(HIGHLIGHT_COLORS) as ColorKey[]).map((cKey) => (
+                <button
+                  key={cKey}
+                  onClick={() => {
+                    setActiveColor(cKey);
+                    setActivePdfTool("highlight");
+                  }}
+                  className={`w-4 h-4 rounded-full transition-transform hover:scale-125 ${
+                    HIGHLIGHT_COLORS[cKey].dot
+                  } ${activeColor === cKey ? "ring-2 ring-indigo-600 scale-110" : "opacity-80"}`}
+                  title={`Use ${HIGHLIGHT_COLORS[cKey].name} Highlighter`}
+                />
+              ))}
+            </div>
           </div>
         </div>
 
@@ -299,6 +506,28 @@ export default function PdfViewer({
                   <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-slate-900" />
                 )}
               </button>
+
+              <button
+                onClick={() => {
+                  if (activeSidebarTab === "highlights" && sidebarOpen) {
+                    setSidebarOpen(false);
+                  } else {
+                    setActiveSidebarTab("highlights");
+                    setSidebarOpen(true);
+                  }
+                }}
+                className={`p-2.5 rounded-xl transition-all relative ${
+                  activeSidebarTab === "highlights" && sidebarOpen
+                    ? "bg-indigo-600 text-white shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                }`}
+                title="Saved Highlights"
+              >
+                <Highlighter className="w-4 h-4" />
+                {highlights.length > 0 && (
+                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-yellow-400 ring-2 ring-slate-900" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -307,7 +536,7 @@ export default function PdfViewer({
             {sidebarOpen && (
               <motion.div
                 initial={{ width: 0, opacity: 0 }}
-                animate={{ width: Math.max(220, thumbnailSize + 48), opacity: 1 }}
+                animate={{ width: Math.max(240, thumbnailSize + 48), opacity: 1 }}
                 exit={{ width: 0, opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 className="bg-white flex flex-col shrink-0 overflow-hidden h-full"
@@ -315,7 +544,6 @@ export default function PdfViewer({
                 {/* A. THUMBNAILS TAB */}
                 {activeSidebarTab === "thumbnails" && (
                   <div className="flex flex-col h-full overflow-hidden">
-                    {/* Header */}
                     <div className="px-3 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Thumbnail</span>
@@ -332,7 +560,6 @@ export default function PdfViewer({
                       </button>
                     </div>
 
-                    {/* Small Toolbar with Zoom Slider & Utility Icons */}
                     <div className="px-3 py-1.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-1.5 flex-1 min-w-0">
                         <ZoomOut className="w-3 h-3 text-slate-400 shrink-0" />
@@ -359,11 +586,11 @@ export default function PdfViewer({
                       </div>
                     </div>
 
-                    {/* Scrollable Thumbnails List */}
                     <div className="flex-1 overflow-y-auto p-2.5 space-y-3 scrollbar-thin">
                       {Array.from({ length: Math.min(40, numPages || book.totalPages) }, (_, i) => i + 1).map((pgNum) => {
                         const isCurrent = pgNum === currentPage;
                         const isBookmarked = bookmarkedPages.includes(pgNum);
+                        const pageHlCount = highlights.filter((h) => h.pageNumber === pgNum).length;
                         return (
                           <div
                             key={pgNum}
@@ -395,6 +622,11 @@ export default function PdfViewer({
                               {isBookmarked && (
                                 <div className="absolute top-0 right-1 bg-amber-500 text-white px-1 py-0.5 rounded-b text-[9px] shadow-xs">
                                   <Bookmark className="w-2.5 h-2.5 fill-white" />
+                                </div>
+                              )}
+                              {pageHlCount > 0 && (
+                                <div className="absolute bottom-1 left-1 bg-yellow-400 text-slate-900 font-bold px-1 rounded text-[9px] shadow-xs">
+                                  {pageHlCount} hl
                                 </div>
                               )}
                             </div>
@@ -506,13 +738,250 @@ export default function PdfViewer({
                     </div>
                   </div>
                 )}
+
+                {/* D. HIGHLIGHTS TAB */}
+                {activeSidebarTab === "highlights" && (
+                  <div className="flex flex-col h-full overflow-hidden">
+                    <div className="px-3 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Highlights</span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800 font-mono">
+                          {highlights.length}
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => setSidebarOpen(false)}
+                        className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5 scrollbar-thin">
+                      {highlights.length === 0 ? (
+                        <div className="text-center py-12 text-slate-400 text-xs px-3">
+                          <Highlighter className="w-8 h-8 mx-auto mb-2 opacity-30 text-yellow-600" />
+                          <p className="font-semibold text-slate-600">No highlights saved yet</p>
+                          <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                            Select any text on a page to highlight, copy, or ask the AI Study Assistant.
+                          </p>
+                        </div>
+                      ) : (
+                        highlights
+                          .sort((a, b) => a.pageNumber - b.pageNumber)
+                          .map((hl) => {
+                            const colorCfg = HIGHLIGHT_COLORS[hl.colorName as ColorKey] || HIGHLIGHT_COLORS.yellow;
+                            return (
+                              <div
+                                key={hl.id}
+                                onClick={() => scrollToPage(hl.pageNumber)}
+                                className="group p-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/80 cursor-pointer transition-all flex flex-col gap-1.5 shadow-2xs"
+                              >
+                                <div className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full inline-block"
+                                      style={{ backgroundColor: colorCfg.hex }}
+                                    />
+                                    <span className="font-bold text-slate-700 text-[11px]">
+                                      Page {hl.pageNumber}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1">
+                                    {onAskAiTutor && (
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onAskAiTutor(hl.text);
+                                        }}
+                                        className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                                        title="Ask AI Tutor about this excerpt"
+                                      >
+                                        <Brain className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        deleteHighlight(hl.id);
+                                      }}
+                                      className="p-1 rounded text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                                      title="Delete Highlight"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <p className="text-xs text-slate-700 font-medium line-clamp-3 italic bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                  "{hl.text}"
+                                </p>
+                              </div>
+                            );
+                          })
+                      )}
+                    </div>
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
         </div>
 
-        {/* CENTRAL DOCUMENT CANVAS VIEWER (Continuous Virtualized Scrollable Container) */}
-        <main ref={mainContainerRef} className="flex-1 overflow-hidden bg-slate-200/60 relative flex flex-col items-center shadow-inner">
+        {/* CENTRAL DOCUMENT CANVAS VIEWER */}
+        <main
+          ref={mainContainerRef}
+          onMouseUp={handleMouseUp}
+          className="flex-1 overflow-hidden bg-slate-200/60 relative flex flex-col items-center shadow-inner select-text"
+        >
+          {/* FLOATING TEXT SELECTION POPOVER */}
+          <AnimatePresence>
+            {selectionPopover && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 10 }}
+                style={{
+                  position: "absolute",
+                  left: `${selectionPopover.x}px`,
+                  top: `${selectionPopover.y}px`,
+                  transform: "translateX(-50%)",
+                }}
+                className="z-50 bg-slate-900/95 text-white p-1.5 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700/80 flex items-center gap-1.5 select-none"
+              >
+                {/* Palette color selection */}
+                <div className="flex items-center gap-1 px-1.5 py-1 border-r border-slate-700/80">
+                  {(Object.keys(HIGHLIGHT_COLORS) as ColorKey[]).map((cKey) => (
+                    <button
+                      key={cKey}
+                      onClick={() => addHighlight(selectionPopover, cKey)}
+                      className={`w-5 h-5 rounded-full transition-transform hover:scale-125 ${HIGHLIGHT_COLORS[cKey].dot}`}
+                      title={`Highlight ${HIGHLIGHT_COLORS[cKey].name}`}
+                    />
+                  ))}
+                </div>
+
+                {/* Highlight Button */}
+                <button
+                  onClick={() => addHighlight(selectionPopover, activeColor)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-slate-800 text-xs font-semibold transition-colors text-yellow-300"
+                  title="Apply Highlight"
+                >
+                  <Highlighter className="w-3.5 h-3.5" />
+                  <span>Highlight</span>
+                </button>
+
+                {/* Copy Text Button */}
+                <button
+                  onClick={() => copySelectedText(selectionPopover.text)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl hover:bg-slate-800 text-xs font-semibold transition-colors text-slate-200"
+                  title="Copy Text"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy</span>
+                </button>
+
+                {/* Ask AI Tutor Button */}
+                {onAskAiTutor && (
+                  <button
+                    onClick={() => {
+                      onAskAiTutor(selectionPopover.text);
+                      setSelectionPopover(null);
+                      window.getSelection()?.removeAllRanges();
+                    }}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-ethiopia-green to-ethiopia-blue text-white text-xs font-bold transition-opacity hover:opacity-90 shadow-sm"
+                    title="Ask AI Tutor about this text"
+                  >
+                    <Brain className="w-3.5 h-3.5" />
+                    <span>Ask AI</span>
+                  </button>
+                )}
+
+                {/* Close Button */}
+                <button
+                  onClick={() => {
+                    setSelectionPopover(null);
+                    window.getSelection()?.removeAllRanges();
+                  }}
+                  className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition-colors ml-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* SELECTED EXISTING HIGHLIGHT MANAGING MODAL */}
+          <AnimatePresence>
+            {selectedHighlight && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="absolute top-16 right-6 z-50 bg-white border border-slate-200 p-4 rounded-2xl shadow-2xl w-80 select-none flex flex-col gap-3"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Highlighter className="w-4 h-4 text-indigo-600" />
+                    <span className="text-xs font-bold text-slate-800">
+                      Highlight (Page {selectedHighlight.pageNumber})
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setSelectedHighlight(null)}
+                    className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-700 font-medium italic bg-slate-50 p-2.5 rounded-xl border border-slate-100 line-clamp-4">
+                  "{selectedHighlight.text}"
+                </p>
+
+                {/* Color Change Picker */}
+                <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-500">Color:</span>
+                    {(Object.keys(HIGHLIGHT_COLORS) as ColorKey[]).map((cKey) => (
+                      <button
+                        key={cKey}
+                        onClick={() => changeHighlightColor(selectedHighlight.id, cKey)}
+                        className={`w-5 h-5 rounded-full transition-transform ${
+                          HIGHLIGHT_COLORS[cKey].dot
+                        } ${selectedHighlight.colorName === cKey ? "ring-2 ring-indigo-600 scale-110" : "opacity-70 hover:opacity-100"}`}
+                        title={HIGHLIGHT_COLORS[cKey].name}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {onAskAiTutor && (
+                      <button
+                        onClick={() => {
+                          onAskAiTutor(selectedHighlight.text);
+                          setSelectedHighlight(null);
+                        }}
+                        className="p-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1 transition-colors"
+                        title="Ask AI Tutor"
+                      >
+                        <Brain className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => deleteHighlight(selectedHighlight.id)}
+                      className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold flex items-center gap-1 transition-colors"
+                      title="Delete Highlight"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <div className="w-full h-full relative">
             <Document
               file={fullPdfUrl}
@@ -547,22 +1016,54 @@ export default function PdfViewer({
                   }}
                   itemContent={(index) => {
                     const pgNum = index + 1;
+                    const pageHighlights = highlights.filter((h) => h.pageNumber === pgNum);
+
                     return (
                       <div
                         key={pgNum}
                         id={`pdf-page-${pgNum}`}
                         data-page-number={pgNum}
-                        className="pdf-page-wrapper flex flex-col items-center py-2 px-4 min-w-max"
+                        className="pdf-page-wrapper flex flex-col items-center py-2 px-4 min-w-max relative"
                       >
-                        <div className="shadow-2xl rounded-xl bg-white border border-slate-300/80 overflow-hidden ring-1 ring-slate-950/5">
+                        <div className="pdf-page-container shadow-2xl rounded-xl bg-white border border-slate-300/80 overflow-hidden ring-1 ring-slate-950/5 relative select-text">
                           <Page
                             pageNumber={pgNum}
                             scale={zoomLevel / 100}
                             renderTextLayer={true}
                             renderAnnotationLayer={false}
                           />
+
+                          {/* PERSISTENT HIGHLIGHT OVERLAYS */}
+                          {pageHighlights.map((hl) => (
+                            <div key={hl.id} className="absolute inset-0 pointer-events-none z-10">
+                              {hl.rects.map((rect, rIdx) => {
+                                const colorCfg =
+                                  HIGHLIGHT_COLORS[hl.colorName as ColorKey] || HIGHLIGHT_COLORS.yellow;
+                                return (
+                                  <div
+                                    key={rIdx}
+                                    className="absolute cursor-pointer pointer-events-auto transition-opacity hover:opacity-85 rounded-xs"
+                                    style={{
+                                      top: `${rect.top}%`,
+                                      left: `${rect.left}%`,
+                                      width: `${rect.width}%`,
+                                      height: `${rect.height}%`,
+                                      backgroundColor: colorCfg.bg,
+                                      borderBottom: `2px solid ${colorCfg.border}`,
+                                      mixBlendMode: "multiply",
+                                    }}
+                                    title={`Highlight: "${hl.text.substring(0, 40)}..." (Click to manage)`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedHighlight(hl);
+                                    }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          ))}
                         </div>
-                        <div className="mt-1.5 px-3 py-1 rounded-full bg-slate-800/70 text-white text-[11px] font-mono opacity-60 hover:opacity-100 transition-opacity backdrop-blur-sm shadow-sm">
+                        <div className="mt-1.5 px-3 py-1 rounded-full bg-slate-800/70 text-white text-[11px] font-mono opacity-60 hover:opacity-100 transition-opacity backdrop-blur-sm shadow-sm select-none">
                           Page {pgNum} of {numPages || book.totalPages}
                         </div>
                       </div>

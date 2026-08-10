@@ -42,12 +42,19 @@ export default function BookPage() {
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null);
   const [currentPage, setCurrentPage] = useState(1); // Default start page is Page 1
   const [numPages, setNumPages] = useState<number | null>(null);
+  const [pendingPrompt, setPendingPrompt] = useState<string>("");
 
   useEffect(() => {
     if (book && book.chapters.length > 0 && !selectedChapter) {
       setSelectedChapter(chapter => chapter || book.chapters[0]);
     }
   }, [book, selectedChapter]);
+
+  const handleAskAiTutor = (selectedText: string) => {
+    setPendingPrompt(`Can you explain this excerpt from page ${currentPage}?\n\n"${selectedText}"`);
+    setActiveTool("chat");
+    setSidebarOpen(true);
+  };
 
   if (!book) {
     return (
@@ -65,11 +72,11 @@ export default function BookPage() {
   const fullPdfUrl = resolvePdfUrl(book.pdfUrl);
 
   return (
-    <div className="h-screen flex flex-row bg-white font-sans select-none overflow-hidden">
+    <div className="h-screen flex flex-row bg-white font-sans select-text overflow-hidden">
       {/* LEFT COLUMN: Top Header + Main PDF Workspace */}
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
         {/* 1. TOP HEADER (Breadcrumbs & Progress) */}
-        <header className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between shrink-0 z-30 shadow-sm">
+        <header className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between shrink-0 z-30 shadow-sm select-none">
           <div className="flex items-center gap-3 text-sm">
             <Link href="/explore" className="text-slate-500 hover:text-slate-900 transition-colors flex items-center gap-1 font-medium">
               <ChevronLeft className="w-4 h-4" />
@@ -106,6 +113,7 @@ export default function BookPage() {
           setCurrentPage={setCurrentPage}
           numPages={numPages}
           setNumPages={setNumPages}
+          onAskAiTutor={handleAskAiTutor}
         />
       </div>
 
@@ -161,7 +169,15 @@ export default function BookPage() {
             {/* Tool Content */}
             <div className="flex-1 overflow-hidden">
               <AnimatePresence mode="wait">
-                {activeTool === "chat" && <ChatTool key="chat" book={book} selectedChapter={selectedChapter} />}
+                {activeTool === "chat" && (
+                  <ChatTool
+                    key="chat"
+                    book={book}
+                    selectedChapter={selectedChapter}
+                    pendingPrompt={pendingPrompt}
+                    setPendingPrompt={setPendingPrompt}
+                  />
+                )}
                 {activeTool === "summary" && <SummaryTool key="summary" book={book} selectedChapter={selectedChapter} />}
                 {activeTool === "quiz" && <QuizTool key="quiz" book={book} selectedChapter={selectedChapter} />}
                 {activeTool === "flashcards" && <FlashcardsTool key="flashcards" book={book} selectedChapter={selectedChapter} />}
@@ -213,7 +229,7 @@ export default function BookPage() {
 }
 
 /* ============ CHAT TOOL ============ */
-function ChatTool({ book, selectedChapter }: any) {
+function ChatTool({ book, selectedChapter, pendingPrompt, setPendingPrompt }: any) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "model",
@@ -224,6 +240,13 @@ function ChatTool({ book, selectedChapter }: any) {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (pendingPrompt) {
+      setInput(pendingPrompt);
+      if (setPendingPrompt) setPendingPrompt("");
+    }
+  }, [pendingPrompt, setPendingPrompt]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
