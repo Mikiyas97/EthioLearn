@@ -322,19 +322,15 @@ export default function PdfViewer({
                         key={pgNum}
                         id={`pdf-page-${pgNum}`}
                         data-page-number={pgNum}
-                        className="pdf-page-wrapper flex flex-col items-center py-2 px-4"
+                        className="pdf-page-wrapper flex flex-col items-center py-2 px-4 min-w-max"
                       >
-                        <div
-                          className="transition-transform duration-200 ease-out"
-                          style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: "top center" }}
-                        >
-                          <div className="shadow-2xl rounded-xl bg-white border border-slate-300/80 overflow-hidden ring-1 ring-slate-950/5">
-                            <Page
-                              pageNumber={pgNum}
-                              renderTextLayer={true}
-                              renderAnnotationLayer={false}
-                            />
-                          </div>
+                        <div className="shadow-2xl rounded-xl bg-white border border-slate-300/80 overflow-hidden ring-1 ring-slate-950/5">
+                          <Page
+                            pageNumber={pgNum}
+                            scale={zoomLevel / 100}
+                            renderTextLayer={true}
+                            renderAnnotationLayer={false}
+                          />
                         </div>
                         <div className="mt-1.5 px-3 py-1 rounded-full bg-slate-800/70 text-white text-[11px] font-mono opacity-60 hover:opacity-100 transition-opacity backdrop-blur-sm shadow-sm">
                           Page {pgNum} of {numPages || book.totalPages}
