@@ -103,63 +103,77 @@ export default function PdfViewer({
           </span>
         </div>
 
-        {/* Center Interactive Annotation & Pan Tools */}
-        <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/80 shadow-inner">
-          <button
-            onClick={() => setActivePdfTool("select")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              activePdfTool === "select"
-                ? "bg-indigo-600 text-white shadow-md"
-                : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-            }`}
-          >
-            <MousePointer className="w-3.5 h-3.5" />
-            <span>Select</span>
-          </button>
-          <button
-            onClick={() => setActivePdfTool("hand")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              activePdfTool === "hand"
-                ? "bg-indigo-600 text-white shadow-md"
-                : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-            }`}
-          >
-            <Hand className="w-3.5 h-3.5" />
-            <span>Hand</span>
-          </button>
-          <button
-            onClick={() => setActivePdfTool("highlight")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              activePdfTool === "highlight"
-                ? "bg-indigo-600 text-white shadow-md"
-                : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-            }`}
-          >
-            <Highlighter className="w-3.5 h-3.5" />
-            <span>Highlight</span>
-          </button>
-          <button
-            onClick={() => setActivePdfTool("note")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              activePdfTool === "note"
-                ? "bg-indigo-600 text-white shadow-md"
-                : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Note</span>
-          </button>
-          <button
-            onClick={() => setActivePdfTool("bookmark")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              activePdfTool === "bookmark"
-                ? "bg-indigo-600 text-white shadow-md"
-                : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-            }`}
-          >
-            <Bookmark className="w-3.5 h-3.5" />
-            <span>Bookmark</span>
-          </button>
+        {/* Center Interactive Page Navigation & Annotation Tools */}
+        <div className="flex items-center gap-3">
+          {/* Page Navigation Controls Group */}
+          <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl border border-slate-200/90 shadow-inner">
+            <button
+              onClick={() => scrollToPage(currentPage - 1)}
+              disabled={currentPage <= 1}
+              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/70 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              title="Previous Page"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="flex items-center gap-1 px-1 text-xs font-bold text-slate-700">
+              <input
+                type="number"
+                value={currentPage}
+                onChange={(e) => scrollToPage(Number(e.target.value))}
+                className="w-10 text-center bg-white text-slate-800 font-bold rounded-md px-1 py-0.5 border border-slate-300 text-xs outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 shadow-xs"
+              />
+              <span className="text-slate-400">/</span>
+              <span className="text-slate-700">{numPages || book.totalPages}</span>
+            </div>
+
+            <button
+              onClick={() => scrollToPage(currentPage + 1)}
+              disabled={currentPage >= (numPages || book.totalPages)}
+              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/70 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              title="Next Page"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="h-3.5 w-px bg-slate-300/80 mx-0.5" />
+
+            <button
+              onClick={() => setIsFullscreen(!isFullscreen)}
+              className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/70 transition-all"
+              title="Toggle Fullscreen"
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          <div className="h-5 w-px bg-slate-200" />
+
+          {/* Annotation Tools */}
+          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/90 shadow-inner">
+            <button
+              onClick={() => setActivePdfTool("select")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activePdfTool === "select"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
+              }`}
+            >
+              <MousePointer className="w-3.5 h-3.5" />
+              <span>Select</span>
+            </button>
+            <button
+              onClick={() => setActivePdfTool("highlight")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activePdfTool === "highlight"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
+              }`}
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <span>Highlight</span>
+            </button>
+          </div>
         </div>
 
         {/* Right Zoom & Export Tools */}
@@ -197,16 +211,6 @@ export default function PdfViewer({
           >
             <Download className="w-4 h-4" />
           </a>
-          <button
-            onClick={() => window.print()}
-            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors"
-            title="Print Document"
-          >
-            <Printer className="w-4 h-4" />
-          </button>
-          <button className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-slate-900 transition-colors">
-            <MoreVertical className="w-4 h-4" />
-          </button>
         </div>
       </div>
 
@@ -341,60 +345,6 @@ export default function PdfViewer({
                 />
               )}
             </Document>
-          </div>
-
-          {/* 3. FLOATING BOTTOM NAVIGATION BAR */}
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40">
-            <div className="bg-slate-900/95 text-white backdrop-blur-md px-5 py-2.5 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-4">
-              <button
-                onClick={() => setPagesPanelOpen(!pagesPanelOpen)}
-                className={`p-1.5 rounded-lg transition-colors ${
-                  pagesPanelOpen ? "bg-indigo-600 text-white" : "hover:bg-white/10 text-slate-300"
-                }`}
-                title="Toggle Pages Thumbnail Bar"
-              >
-                <Grid className="w-4 h-4" />
-              </button>
-
-              <div className="h-4 w-px bg-white/20" />
-
-              <button
-                onClick={() => scrollToPage(currentPage - 1)}
-                disabled={currentPage <= 1}
-                className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-
-              <div className="flex items-center gap-1.5 text-sm font-semibold">
-                <input
-                  type="number"
-                  value={currentPage}
-                  onChange={(e) => scrollToPage(Number(e.target.value))}
-                  className="w-12 text-center bg-white/10 text-white font-bold rounded-lg px-1 py-0.5 border border-white/20 text-xs outline-none focus:border-indigo-400"
-                />
-                <span className="text-white/60">/</span>
-                <span className="text-white/90">{numPages || book.totalPages}</span>
-              </div>
-
-              <button
-                onClick={() => scrollToPage(currentPage + 1)}
-                disabled={currentPage >= (numPages || book.totalPages)}
-                className="p-1.5 rounded-lg hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-
-              <div className="h-4 w-px bg-white/20" />
-
-              <button
-                onClick={() => setIsFullscreen(!isFullscreen)}
-                className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 transition-colors"
-                title="Toggle Fullscreen"
-              >
-                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              </button>
-            </div>
           </div>
         </main>
       </div>

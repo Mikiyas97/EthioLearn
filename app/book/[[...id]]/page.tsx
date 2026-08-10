@@ -84,14 +84,6 @@ export default function BookPage() {
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
-              <span>Page {currentPage} of {numPages || book.totalPages}</span>
-              <div className="flex items-center gap-1 bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full text-[11px] font-bold">
-                <span>{progressPercent}%</span>
-                <ChevronDown className="w-3 h-3" />
-              </div>
-            </div>
-
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
