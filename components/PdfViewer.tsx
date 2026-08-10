@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   MousePointer, Hand, Highlighter, FileText, Bookmark,
   Download, Printer, MoreVertical, Grid, ChevronLeft, ChevronRight,
-  Maximize2, Minimize2, Plus, Minus, X
+  Maximize2, Minimize2, Plus, Minus, X, PanelLeft, LayoutGrid, BookOpen,
+  ZoomIn, ZoomOut, RotateCcw, Sliders
 } from "lucide-react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
@@ -32,7 +33,11 @@ export default function PdfViewer({
   numPages,
   setNumPages,
 }: PdfViewerProps) {
-  const [pagesPanelOpen, setPagesPanelOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [activeSidebarTab, setActiveSidebarTab] = useState<"thumbnails" | "chapters" | "bookmarks">("thumbnails");
+  const [thumbnailSize, setThumbnailSize] = useState(120);
+  const [bookmarkedPages, setBookmarkedPages] = useState<number[]>([]);
+
   const [zoomLevel, setZoomLevel] = useState(100);
   const [activePdfTool, setActivePdfTool] = useState<"select" | "hand" | "highlight" | "note" | "bookmark">("select");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -82,12 +87,12 @@ export default function PdfViewer({
 
   // Auto-scroll left thumbnail sidebar so the active page thumbnail aligns at the top
   useEffect(() => {
-    if (!pagesPanelOpen || !currentPage) return;
+    if (!sidebarOpen || activeSidebarTab !== "thumbnails" || !currentPage) return;
     const thumbnailEl = document.getElementById(`pdf-thumbnail-${currentPage}`);
     if (thumbnailEl) {
       thumbnailEl.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [currentPage, pagesPanelOpen]);
+  }, [currentPage, sidebarOpen, activeSidebarTab]);
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
@@ -216,70 +221,295 @@ export default function PdfViewer({
 
       {/* 2. MAIN WORKSPACE CONTAINER */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* LEFT PAGES THUMBNAIL PANEL */}
-        <AnimatePresence>
-          {pagesPanelOpen && (
-            <motion.div
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 220, opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-hidden z-10"
+        {/* COMPACT TWO-TIER LEFT SIDEBAR */}
+        <div className="h-full flex shrink-0 z-10 border-r border-slate-200 bg-white select-none">
+          {/* TIER 1: ICON RAIL (FAR LEFT NARROW COLUMN) */}
+          <div className="w-12 bg-slate-900 border-r border-slate-800 flex flex-col items-center py-3 gap-3 shrink-0 z-20">
+            {/* Collapse/Expand Sidebar Toggle */}
+            <button
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className={`p-2 rounded-lg transition-colors ${
+                sidebarOpen ? "text-slate-200 hover:bg-slate-800" : "text-slate-400 hover:bg-slate-800"
+              }`}
+              title={sidebarOpen ? "Collapse Sidebar" : "Expand Sidebar"}
             >
-              <div className="p-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Pages</span>
-                <button
-                  onClick={() => setPagesPanelOpen(false)}
-                  className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <PanelLeft className="w-5 h-5" />
+            </button>
 
-              {/* Vertical List of Page Thumbnail Cards */}
-              <div className="flex-1 overflow-y-auto p-3 space-y-4 scrollbar-thin">
-                {Array.from({ length: Math.min(30, numPages || book.totalPages) }, (_, i) => i + 1).map((pgNum) => {
-                  const isCurrent = pgNum === currentPage;
-                  return (
-                    <div
-                      key={pgNum}
-                      id={`pdf-thumbnail-${pgNum}`}
-                      onClick={() => scrollToPage(pgNum)}
-                      className={`cursor-pointer group flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all ${
-                        isCurrent
-                          ? "bg-indigo-50/80 ring-2 ring-indigo-500 shadow-md"
-                          : "hover:bg-slate-50 border border-slate-100"
-                      }`}
-                    >
-                      <div className="w-full h-36 bg-slate-50 rounded-lg overflow-hidden relative shadow-inner border border-slate-200 flex items-center justify-center">
-                        <Document
-                          file={fullPdfUrl}
-                          loading={<div className="w-full h-full bg-slate-100 animate-pulse" />}
-                          error={null}
-                          className="flex justify-center items-center"
-                        >
-                          <Page
-                            pageNumber={pgNum}
-                            width={140}
-                            renderTextLayer={false}
-                            renderAnnotationLayer={false}
-                          />
-                        </Document>
+            <div className="w-6 h-px bg-slate-800" />
+
+            {/* Tab Navigation Buttons */}
+            <div className="flex flex-col gap-2 w-full items-center">
+              <button
+                onClick={() => {
+                  if (activeSidebarTab === "thumbnails" && sidebarOpen) {
+                    setSidebarOpen(false);
+                  } else {
+                    setActiveSidebarTab("thumbnails");
+                    setSidebarOpen(true);
+                  }
+                }}
+                className={`p-2.5 rounded-xl transition-all relative ${
+                  activeSidebarTab === "thumbnails" && sidebarOpen
+                    ? "bg-indigo-600 text-white shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                }`}
+                title="Page Thumbnails"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  if (activeSidebarTab === "chapters" && sidebarOpen) {
+                    setSidebarOpen(false);
+                  } else {
+                    setActiveSidebarTab("chapters");
+                    setSidebarOpen(true);
+                  }
+                }}
+                className={`p-2.5 rounded-xl transition-all relative ${
+                  activeSidebarTab === "chapters" && sidebarOpen
+                    ? "bg-indigo-600 text-white shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                }`}
+                title="Chapters / TOC"
+              >
+                <BookOpen className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  if (activeSidebarTab === "bookmarks" && sidebarOpen) {
+                    setSidebarOpen(false);
+                  } else {
+                    setActiveSidebarTab("bookmarks");
+                    setSidebarOpen(true);
+                  }
+                }}
+                className={`p-2.5 rounded-xl transition-all relative ${
+                  activeSidebarTab === "bookmarks" && sidebarOpen
+                    ? "bg-indigo-600 text-white shadow-md"
+                    : "text-slate-400 hover:text-white hover:bg-slate-800"
+                }`}
+                title="Bookmarks"
+              >
+                <Bookmark className="w-4 h-4" />
+                {bookmarkedPages.length > 0 && (
+                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-slate-900" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* TIER 2: CONTENT PANEL */}
+          <AnimatePresence initial={false}>
+            {sidebarOpen && (
+              <motion.div
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: Math.max(220, thumbnailSize + 48), opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="bg-white flex flex-col shrink-0 overflow-hidden h-full"
+              >
+                {/* A. THUMBNAILS TAB */}
+                {activeSidebarTab === "thumbnails" && (
+                  <div className="flex flex-col h-full overflow-hidden">
+                    {/* Header */}
+                    <div className="px-3 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Thumbnail</span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono">
+                          {numPages || book.totalPages}
+                        </span>
                       </div>
-                      <span
-                        className={`text-xs font-bold ${
-                          isCurrent ? "text-indigo-700" : "text-slate-500 group-hover:text-slate-900"
+                      <button
+                        onClick={() => setSidebarOpen(false)}
+                        className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
+                        title="Close Panel"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Small Toolbar with Zoom Slider & Utility Icons */}
+                    <div className="px-3 py-1.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <ZoomOut className="w-3 h-3 text-slate-400 shrink-0" />
+                        <input
+                          type="range"
+                          min="90"
+                          max="170"
+                          value={thumbnailSize}
+                          onChange={(e) => setThumbnailSize(Number(e.target.value))}
+                          className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                          title="Thumbnail Zoom Slider"
+                        />
+                        <ZoomIn className="w-3 h-3 text-slate-400 shrink-0" />
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0 border-l border-slate-200 pl-2">
+                        <button
+                          onClick={() => setThumbnailSize(120)}
+                          className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
+                          title="Reset thumbnail size"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Scrollable Thumbnails List */}
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-3 scrollbar-thin">
+                      {Array.from({ length: Math.min(40, numPages || book.totalPages) }, (_, i) => i + 1).map((pgNum) => {
+                        const isCurrent = pgNum === currentPage;
+                        const isBookmarked = bookmarkedPages.includes(pgNum);
+                        return (
+                          <div
+                            key={pgNum}
+                            id={`pdf-thumbnail-${pgNum}`}
+                            onClick={() => scrollToPage(pgNum)}
+                            className={`cursor-pointer group flex flex-col items-center gap-1.5 p-2 rounded-md transition-all ${
+                              isCurrent
+                                ? "bg-slate-200 border border-slate-400 shadow-xs ring-1 ring-slate-400/50"
+                                : "bg-slate-50/50 hover:bg-slate-100 border border-slate-200/70"
+                            }`}
+                          >
+                            <div
+                              className="bg-white rounded-sm overflow-hidden relative shadow-sm border border-slate-200 flex items-center justify-center transition-all"
+                              style={{ width: `${thumbnailSize}px` }}
+                            >
+                              <Document
+                                file={fullPdfUrl}
+                                loading={<div className="w-full h-28 bg-slate-100 animate-pulse" />}
+                                error={null}
+                                className="flex justify-center items-center"
+                              >
+                                <Page
+                                  pageNumber={pgNum}
+                                  width={thumbnailSize}
+                                  renderTextLayer={false}
+                                  renderAnnotationLayer={false}
+                                />
+                              </Document>
+                              {isBookmarked && (
+                                <div className="absolute top-0 right-1 bg-amber-500 text-white px-1 py-0.5 rounded-b text-[9px] shadow-xs">
+                                  <Bookmark className="w-2.5 h-2.5 fill-white" />
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className={`text-[11px] font-bold ${
+                                isCurrent ? "text-slate-900" : "text-slate-500 group-hover:text-slate-800"
+                              }`}
+                            >
+                              {pgNum}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* B. CHAPTERS TAB */}
+                {activeSidebarTab === "chapters" && (
+                  <div className="flex flex-col h-full overflow-hidden">
+                    <div className="px-3 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
+                      <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Chapters</span>
+                      <button
+                        onClick={() => setSidebarOpen(false)}
+                        className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-2 scrollbar-thin">
+                      {book.chapters.map((ch) => (
+                        <button
+                          key={ch.id}
+                          onClick={() => scrollToPage(ch.pageStart)}
+                          className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-all text-xs flex flex-col gap-1"
+                        >
+                          <div className="flex items-center justify-between font-bold text-slate-800">
+                            <span className="truncate max-w-[150px]">Ch. {ch.number}: {ch.title}</span>
+                            <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded shrink-0">
+                              p.{ch.pageStart}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-500 font-amharic truncate">{ch.titleAm}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* C. BOOKMARKS TAB */}
+                {activeSidebarTab === "bookmarks" && (
+                  <div className="flex flex-col h-full overflow-hidden">
+                    <div className="px-3 py-2 border-b border-slate-200 flex items-center justify-between bg-slate-50/90 shrink-0">
+                      <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bookmarks</span>
+                      <button
+                        onClick={() => setSidebarOpen(false)}
+                        className="p-1 rounded-md hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="p-2.5 border-b border-slate-200 bg-slate-50/50 flex justify-between items-center">
+                      <span className="text-xs text-slate-600 font-medium">Page {currentPage}</span>
+                      <button
+                        onClick={() => {
+                          if (bookmarkedPages.includes(currentPage)) {
+                            setBookmarkedPages(bookmarkedPages.filter((p) => p !== currentPage));
+                          } else {
+                            setBookmarkedPages([...bookmarkedPages, currentPage]);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded text-xs font-bold transition-all flex items-center gap-1 ${
+                          bookmarkedPages.includes(currentPage)
+                            ? "bg-amber-500 text-white shadow-xs"
+                            : "bg-slate-200 text-slate-700 hover:bg-slate-300"
                         }`}
                       >
-                        {pgNum}
-                      </span>
+                        <Bookmark className="w-3 h-3" />
+                        <span>{bookmarkedPages.includes(currentPage) ? "Bookmarked" : "Bookmark Page"}</span>
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-2 scrollbar-thin">
+                      {bookmarkedPages.length === 0 ? (
+                        <div className="text-center py-10 text-slate-400 text-xs">
+                          <Bookmark className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                          <p>No bookmarked pages yet.</p>
+                          <p className="text-[11px] text-slate-400 mt-1">Click "Bookmark Page" above to save pages.</p>
+                        </div>
+                      ) : (
+                        bookmarkedPages.sort((a, b) => a - b).map((pgNum) => (
+                          <div
+                            key={pgNum}
+                            onClick={() => scrollToPage(pgNum)}
+                            className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-800"
+                          >
+                            <span>Page {pgNum}</span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setBookmarkedPages(bookmarkedPages.filter((p) => p !== pgNum));
+                              }}
+                              className="p-1 text-slate-400 hover:text-red-500 rounded"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* CENTRAL DOCUMENT CANVAS VIEWER (Continuous Virtualized Scrollable Container) */}
         <main ref={mainContainerRef} className="flex-1 overflow-hidden bg-slate-200/60 relative flex flex-col items-center shadow-inner">
