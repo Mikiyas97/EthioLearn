@@ -67,9 +67,34 @@ export default function PdfViewer({
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const mainContainerRef = useRef<HTMLDivElement>(null);
+  const viewerWrapperRef = useRef<HTMLDivElement>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isManualScrollingRef = useRef(false);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      if (viewerWrapperRef.current?.requestFullscreen) {
+        viewerWrapperRef.current.requestFullscreen().catch(() => {});
+      }
+      setIsFullscreen(true);
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      setIsFullscreen(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFsChange);
+    };
+  }, []);
 
   // Load saved highlights from LocalStorage
   useEffect(() => {
@@ -138,6 +163,13 @@ export default function PdfViewer({
     }
   }, [currentPage]);
 
+  // Active Chapter calculation based on current scroll page
+  const activeChapter = book.chapters.find((ch, idx) => {
+    const nextCh = book.chapters[idx + 1];
+    const endPg = ch.pageEnd || (nextCh ? nextCh.pageStart - 1 : book.totalPages);
+    return currentPage >= ch.pageStart && currentPage <= endPg;
+  }) || book.chapters[0];
+
   // Auto-scroll thumbnail sidebar
   useEffect(() => {
     if (!sidebarOpen || activeSidebarTab !== "thumbnails" || !currentPage) return;
@@ -146,6 +178,15 @@ export default function PdfViewer({
       thumbnailEl.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [currentPage, sidebarOpen, activeSidebarTab]);
+
+  // Auto-scroll chapters sidebar to keep active chapter visible
+  useEffect(() => {
+    if (!sidebarOpen || activeSidebarTab !== "chapters" || !activeChapter?.id) return;
+    const chEl = document.getElementById(`pdf-chapter-item-${activeChapter.id}`);
+    if (chEl) {
+      chEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeChapter?.id, sidebarOpen, activeSidebarTab]);
 
   // Text Selection Event Handler
   const handleMouseUp = () => {
@@ -267,7 +308,14 @@ export default function PdfViewer({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0 relative">
+    <div
+      ref={viewerWrapperRef}
+      className={`flex flex-col overflow-hidden min-w-0 relative ${
+        isFullscreen
+          ? "fixed inset-0 z-50 w-screen h-screen bg-slate-900"
+          : "flex-1 h-full"
+      }`}
+    >
       {/* TOAST NOTIFICATION */}
       <AnimatePresence>
         {toastMessage && (
@@ -331,9 +379,9 @@ export default function PdfViewer({
             <div className="h-3.5 w-px bg-slate-300/80 mx-0.5" />
 
             <button
-              onClick={() => setIsFullscreen(!isFullscreen)}
+              onClick={toggleFullscreen}
               className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/70 transition-all"
-              title="Toggle Fullscreen"
+              title={isFullscreen ? "Exit Fullscreen" : "Toggle Fullscreen"}
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
@@ -657,21 +705,39 @@ export default function PdfViewer({
                       </button>
                     </div>
                     <div className="flex-1 overflow-y-auto p-2.5 space-y-2 scrollbar-thin">
-                      {book.chapters.map((ch) => (
-                        <button
-                          key={ch.id}
-                          onClick={() => scrollToPage(ch.pageStart)}
-                          className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-all text-xs flex flex-col gap-1"
-                        >
-                          <div className="flex items-center justify-between font-bold text-slate-800">
-                            <span className="truncate max-w-[150px]">Ch. {ch.number}: {ch.title}</span>
-                            <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded shrink-0">
-                              p.{ch.pageStart}
+                      {book.chapters.map((ch) => {
+                        const isActive = activeChapter?.id === ch.id;
+                        return (
+                          <button
+                            key={ch.id}
+                            id={`pdf-chapter-item-${ch.id}`}
+                            onClick={() => scrollToPage(ch.pageStart)}
+                            className={`w-full text-left p-2.5 rounded-xl transition-all text-xs flex flex-col gap-1 ${
+                              isActive
+                                ? "bg-indigo-600 text-white border border-indigo-600 shadow-md font-bold"
+                                : "bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-slate-800"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between font-bold">
+                              <span className="truncate max-w-[150px]">Ch. {ch.number}: {ch.title}</span>
+                              <span
+                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
+                                  isActive ? "bg-indigo-500 text-white" : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                p.{ch.pageStart}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-[11px] font-amharic truncate ${
+                                isActive ? "text-indigo-100" : "text-slate-500"
+                              }`}
+                            >
+                              {ch.titleAm}
                             </span>
-                          </div>
-                          <span className="text-[11px] text-slate-500 font-amharic truncate">{ch.titleAm}</span>
-                        </button>
-                      ))}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

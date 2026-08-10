@@ -43,12 +43,22 @@ export default function BookPage() {
   const [currentPage, setCurrentPage] = useState(1); // Default start page is Page 1
   const [numPages, setNumPages] = useState<number | null>(null);
   const [pendingPrompt, setPendingPrompt] = useState<string>("");
+  const [chapterMenuOpen, setChapterMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (book && book.chapters.length > 0 && !selectedChapter) {
-      setSelectedChapter(chapter => chapter || book.chapters[0]);
+    if (book && book.chapters.length > 0) {
+      const activeCh = book.chapters.find((ch, idx) => {
+        const nextCh = book.chapters[idx + 1];
+        const endPg = ch.pageEnd || (nextCh ? nextCh.pageStart - 1 : book.totalPages);
+        return currentPage >= ch.pageStart && currentPage <= endPg;
+      });
+      if (activeCh) {
+        setSelectedChapter(activeCh);
+      } else if (!selectedChapter) {
+        setSelectedChapter(book.chapters[0]);
+      }
     }
-  }, [book, selectedChapter]);
+  }, [book, currentPage]);
 
   const handleAskAiTutor = (selectedText: string) => {
     setPendingPrompt(`Can you explain this excerpt from page ${currentPage}?\n\n"${selectedText}"`);
@@ -75,7 +85,7 @@ export default function BookPage() {
     <div className="h-screen flex flex-row bg-white font-sans select-text overflow-hidden">
       {/* LEFT COLUMN: Top Header + Main PDF Workspace */}
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
-        {/* 1. TOP HEADER (Breadcrumbs & Progress) */}
+        {/* 1. TOP HEADER (Breadcrumbs & Interactive Chapter Dropdown) */}
         <header className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between shrink-0 z-30 shadow-sm select-none">
           <div className="flex items-center gap-3 text-sm">
             <Link href="/explore" className="text-slate-500 hover:text-slate-900 transition-colors flex items-center gap-1 font-medium">
@@ -85,9 +95,86 @@ export default function BookPage() {
             <span className="text-slate-300">/</span>
             <span className="font-semibold text-slate-800">{book.title}</span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
-            <span className="font-medium text-slate-600 truncate max-w-xs md:max-w-md">
-              {selectedChapter ? `Chapter ${selectedChapter.number}: ${selectedChapter.title}` : "Overview"}
-            </span>
+
+            {/* Interactive Chapter Selector Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setChapterMenuOpen(!chapterMenuOpen)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-slate-100 border border-slate-200/80 bg-slate-50/70 transition-all font-semibold text-slate-700 text-xs md:text-sm shadow-2xs group"
+                title="Click to switch chapters"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="truncate max-w-xs md:max-w-md">
+                  {selectedChapter ? `Chapter ${selectedChapter.number}: ${selectedChapter.title}` : "Overview"}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${chapterMenuOpen ? "rotate-180" : ""}`} />
+              </button>
+
+              {/* Dropdown Menu */}
+              <AnimatePresence>
+                {chapterMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setChapterMenuOpen(false)} />
+
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute left-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 overflow-hidden"
+                    >
+                      <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        <span>Select Chapter</span>
+                        <span className="font-mono text-[10px] bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded font-bold">
+                          {book.chapters.length} Chapters
+                        </span>
+                      </div>
+
+                      <div className="max-h-64 overflow-y-auto p-1 space-y-1 scrollbar-thin">
+                        {book.chapters.map((ch) => {
+                          const isSelected = selectedChapter?.id === ch.id;
+                          return (
+                            <button
+                              key={ch.id}
+                              onClick={() => {
+                                setSelectedChapter(ch);
+                                setCurrentPage(ch.pageStart);
+                                setChapterMenuOpen(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center justify-between group ${
+                                isSelected
+                                  ? "bg-indigo-600 text-white font-bold shadow-sm"
+                                  : "hover:bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              <div className="flex flex-col min-w-0 pr-2">
+                                <span className="truncate font-semibold">
+                                  Ch. {ch.number}: {ch.title}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-amharic truncate ${
+                                    isSelected ? "text-indigo-100" : "text-slate-400 group-hover:text-slate-600"
+                                  }`}
+                                >
+                                  {ch.titleAm}
+                                </span>
+                              </div>
+                              <span
+                                className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                                  isSelected ? "bg-indigo-500 text-white" : "bg-slate-100 text-slate-500"
+                                }`}
+                              >
+                                p.{ch.pageStart}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
 
           <div className="flex items-center gap-4">
@@ -183,43 +270,6 @@ export default function BookPage() {
                 {activeTool === "flashcards" && <FlashcardsTool key="flashcards" book={book} selectedChapter={selectedChapter} />}
                 {activeTool === "videos" && <VideosTool key="videos" book={book} selectedChapter={selectedChapter} />}
               </AnimatePresence>
-            </div>
-
-            {/* Chapter Quick Nav */}
-            <div className="border-t border-slate-200 p-4 bg-slate-50">
-              <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-                Chapters / ምዕራፎች
-              </h4>
-              <div className="space-y-1 max-h-40 overflow-y-auto scrollbar-thin">
-                {book.chapters.map((chapter) => (
-                  <button
-                    key={chapter.id}
-                    onClick={() => {
-                      setSelectedChapter(chapter);
-                      setCurrentPage(chapter.pageStart);
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-all ${
-                      selectedChapter?.id === chapter.id
-                        ? "bg-ethiopia-blue text-white font-medium shadow"
-                        : "hover:bg-slate-200 text-slate-700"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold truncate">
-                        {chapter.number}. {chapter.title}
-                      </span>
-                      <span className="text-xs opacity-80 font-mono">p.{chapter.pageStart}</span>
-                    </div>
-                    <p
-                      className={`text-xs ${
-                        selectedChapter?.id === chapter.id ? "text-white/80" : "text-slate-500"
-                      } font-amharic truncate`}
-                    >
-                      {chapter.titleAm}
-                    </p>
-                  </button>
-                ))}
-              </div>
             </div>
           </motion.div>
         )}
